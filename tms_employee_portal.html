@@ -1,0 +1,1393 @@
+<!DOCTYPE html>
+<html lang="zh-Hant" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>TMS R-Line Portal | 台北捷運模擬器 淡水信義線員工專用網站</title>
+    <!-- 引入 Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- 引入 Google Fonts: Noto Sans TC & JetBrains Mono -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;700&family=Noto+Sans+TC:wght@400;500;700;900&display=swap" rel="stylesheet">
+    
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['"Inter"', '"Noto Sans TC"', 'sans-serif'],
+                        mono: ['"JetBrains Mono"', 'monospace'],
+                    },
+                    colors: {
+                        // 台北捷運 R 淡水信義線專屬識別色
+                        metro: {
+                            red: '#E3002C',       // R 淡水信義線標準紅
+                            redDark: '#99001D',   // 深紅邊框/強調色
+                        },
+                        occ: {
+                            bg: '#090D16',
+                            panel: '#111827',
+                            card: '#182234',
+                            border: '#26334D',
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+</head>
+<body class="bg-occ-bg text-slate-200 font-sans antialiased selection:bg-metro-red selection:text-white min-h-screen flex flex-col">
+
+    <!-- 頂部 R 淡水信義線專屬識別色條 (純色塊設計，無圖片) -->
+    <div class="w-full h-1.5 bg-metro-red shrink-0" title="R 淡水信義線 Tamsui-Xinyi Line"></div>
+
+    <!-- 全域系統通知吐司 (取代 alert) -->
+    <div id="toast-container" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 pointer-events-none max-w-sm w-full px-4 sm:px-0"></div>
+
+    <!-- ========================================== -->
+    <!-- 初始強制登入畫面 (純帳號與密碼驗證)          -->
+    <!-- ========================================== -->
+    <div id="login-gate" class="fixed inset-0 z-40 bg-occ-bg/95 backdrop-blur-md flex items-center justify-center p-4 overflow-y-auto">
+        <div class="w-full max-w-md bg-occ-panel border border-occ-border rounded-2xl shadow-2xl overflow-hidden my-auto">
+            <!-- 登入視窗頂部 R 淡水信義線識別色條 -->
+            <div class="w-full h-1.5 bg-metro-red"></div>
+
+            <div class="p-6 sm:p-8 space-y-6">
+                <!-- 標題區 -->
+                <div class="space-y-2 border-b border-occ-border pb-4">
+                    <div class="flex items-center justify-between">
+                        <span class="font-mono text-xs font-bold tracking-widest uppercase px-2.5 py-0.5 rounded bg-metro-red text-white">
+                            R 淡水信義線
+                        </span>
+                        <span class="font-mono text-xs text-emerald-400 flex items-center gap-1.5">
+                            <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+                            TMS-AUTH
+                        </span>
+                    </div>
+                    <h2 class="text-xl sm:text-2xl font-black text-white tracking-tight pt-1">
+                        台北捷運模擬器 員工登入
+                    </h2>
+                    <p class="text-xs text-slate-400 leading-relaxed">
+                        請輸入您的員工帳號與密碼，系統將自動辨識您的所屬身分組與權限。
+                    </p>
+                </div>
+
+                <!-- 登入錯誤提示框 -->
+                <div id="login-error-box" class="hidden rounded-xl bg-rose-950/70 border border-rose-700 px-3.5 py-2.5 text-xs text-rose-200 font-mono space-y-1">
+                    <div id="login-error-main">[ERROR] 帳號或密碼錯誤，請重新確認後再試。</div>
+                    <div id="login-error-detail" class="text-[11px] text-rose-300/90"></div>
+                </div>
+
+                <!-- 純帳號與密碼登入表單 -->
+                <form id="login-form" onsubmit="handleLogin(event)" class="space-y-4">
+                    <div>
+                        <label for="login-account" class="block text-xs font-bold text-slate-300 mb-1.5">
+                            員工帳號 (Account / UID)
+                        </label>
+                        <input type="text" id="login-account" required autocomplete="username" placeholder="請輸入員工帳號" class="w-full bg-occ-bg border border-occ-border rounded-lg px-3.5 py-2.5 font-mono text-sm text-white placeholder-slate-500 focus:outline-none focus:border-metro-red">
+                    </div>
+
+                    <div>
+                        <div class="flex items-center justify-between mb-1.5">
+                            <label for="login-password" class="block text-xs font-bold text-slate-300">
+                                登入密碼 (Password)
+                            </label>
+                            <button type="button" onclick="togglePasswordVisibility()" id="toggle-pw-btn" class="text-[11px] font-mono text-slate-400 hover:text-white transition">
+                                [顯示]
+                            </button>
+                        </div>
+                        <input type="password" id="login-password" required autocomplete="current-password" placeholder="請輸入密碼" class="w-full bg-occ-bg border border-occ-border rounded-lg px-3.5 py-2.5 font-mono text-sm text-white placeholder-slate-500 focus:outline-none focus:border-metro-red">
+                    </div>
+
+                    <button type="submit" class="w-full py-3 rounded-xl bg-metro-red hover:bg-rose-700 text-white font-black text-sm tracking-wider transition shadow-lg mt-2">
+                        登入系統 [LOGIN]
+                    </button>
+
+                    <div class="pt-2 flex items-center justify-between text-[11px] font-mono text-slate-500">
+                        <span>R-LINE AUTH V3</span>
+                        <button type="button" onclick="resetSessionAndCache()" class="text-slate-400 hover:text-rose-400 underline transition">
+                            清除本機登入快取
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <!-- ========================================== -->
+    <!-- 主系統畫面 (登入驗證通過後顯示)             -->
+    <!-- ========================================== -->
+    <div id="portal-shell" class="hidden flex-1 flex flex-col">
+
+        <!-- 頂部導覽列 (R 淡水信義線專屬) -->
+        <header class="bg-occ-panel border-b border-occ-border sticky top-0 z-30">
+            <div class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-3.5">
+                <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+                    
+                    <!-- 系統識別標題 -->
+                    <div class="flex items-center justify-between">
+                        <div class="flex items-center gap-3">
+                            <div class="px-2.5 py-1.5 rounded-lg bg-metro-red text-white font-mono font-black text-sm tracking-wider shrink-0">
+                                R
+                            </div>
+                            <div>
+                                <div class="flex items-center gap-2">
+                                    <span class="font-mono text-[11px] font-bold tracking-widest uppercase px-2 py-0.5 rounded bg-rose-950 text-rose-300 border border-rose-800/80">
+                                        淡水信義線 TAMSUI-XINYI LINE
+                                    </span>
+                                    <span class="text-xs font-mono text-emerald-400 flex items-center gap-1.5">
+                                        <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+                                        ONLINE
+                                    </span>
+                                </div>
+                                <h1 class="text-base sm:text-lg font-black tracking-tight text-white mt-0.5">
+                                    台北捷運模擬器 <span class="text-slate-400 font-medium text-xs sm:text-sm">| 員工專用網站</span>
+                                </h1>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- 右上角：即時時鐘、自動辨識之身分組徽章與登出按鈕 -->
+                    <div class="flex flex-wrap items-center justify-between lg:justify-end gap-2.5 pt-2 lg:pt-0 border-t lg:border-t-0 border-occ-border">
+                        <div class="bg-occ-bg border border-occ-border rounded-lg px-2.5 py-1.5 flex items-center gap-2">
+                            <span class="text-[10px] font-mono uppercase tracking-wider text-slate-400">TPE</span>
+                            <span id="header-clock" class="font-mono text-xs sm:text-sm font-bold text-amber-400">--:--:--</span>
+                        </div>
+
+                        <div class="flex items-center gap-2 bg-occ-bg border border-occ-border rounded-lg px-3 py-1.5">
+                            <span id="header-role-badge" class="px-2 py-0.5 rounded text-[11px] font-bold"></span>
+                            <span id="header-user-label" class="font-mono text-xs text-slate-200 font-bold"></span>
+                        </div>
+
+                        <button type="button" onclick="handleLogout()" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-rose-900 text-slate-200 hover:text-white border border-slate-700 hover:border-rose-700 text-xs font-bold transition">
+                            登出 [LOGOUT]
+                        </button>
+                    </div>
+                </div>
+
+                <!-- 登入歡迎與身分組確認橫幅 -->
+                <div id="welcome-role-banner" class="mt-3 bg-occ-bg/90 border border-occ-border rounded-xl px-3.5 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
+                    <div class="flex flex-wrap items-center gap-2">
+                        <span class="font-mono text-slate-400">[身分驗證結果]</span>
+                        <span class="text-slate-200">歡迎回來，<strong id="welcome-user-name" class="text-white"></strong></span>
+                        <span class="text-slate-500">|</span>
+                        <span class="text-slate-300">目前所屬身分組：<strong id="welcome-role-group" class="text-rose-400"></strong></span>
+                    </div>
+                    <span id="welcome-permission-tag" class="font-mono text-[11px] text-slate-400"></span>
+                </div>
+
+                <!-- 三大核心分頁導覽列 (01. 執勤打卡 / 02. 一般公告 / 03. 其他) -->
+                <nav class="grid grid-cols-3 gap-2 sm:gap-3 mt-3 pt-3 border-t border-occ-border/80" aria-label="主要功能選單">
+                    <button type="button" onclick="switchMainTab('attendance')" id="nav-tab-attendance" class="px-3 py-2.5 rounded-xl text-xs sm:text-sm font-black tracking-wide transition text-center bg-metro-red text-white shadow-sm">
+                        01. 執勤打卡
+                    </button>
+                    <button type="button" onclick="switchMainTab('announcements')" id="nav-tab-announcements" class="px-3 py-2.5 rounded-xl text-xs sm:text-sm font-black tracking-wide transition text-center bg-occ-bg text-slate-300 hover:bg-occ-card border border-occ-border">
+                        02. 一般公告
+                    </button>
+                    <button type="button" onclick="switchMainTab('others')" id="nav-tab-others" class="px-3 py-2.5 rounded-xl text-xs sm:text-sm font-black tracking-wide transition text-center bg-occ-bg text-slate-300 hover:bg-occ-card border border-occ-border">
+                        03. 其他
+                    </button>
+                </nav>
+            </div>
+        </header>
+
+        <!-- 主要內容容器 -->
+        <main class="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6">
+
+            <!-- ========================================== -->
+            <!-- 分頁一：01. 執勤打卡 (R 淡水信義線專屬)      -->
+            <!-- ========================================== -->
+            <section id="view-attendance" class="space-y-6">
+                <div class="bg-occ-panel border border-occ-border rounded-2xl p-5 sm:p-7 space-y-6">
+                    <div class="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-occ-border pb-5">
+                        <div>
+                            <div class="flex items-center gap-2">
+                                <span class="w-2 h-5 bg-metro-red rounded-sm"></span>
+                                <h2 class="text-lg sm:text-xl font-black text-white">R 淡水信義線 執勤打卡系統</h2>
+                            </div>
+                            <p class="text-xs sm:text-sm text-slate-400 mt-1">請選擇本次淡水信義線值勤車站／區段與崗位，再進行上班打卡或下班簽退。</p>
+                        </div>
+
+                        <!-- 即時大型數位時鐘 -->
+                        <div class="bg-occ-bg border border-occ-border rounded-xl px-4 py-3 flex flex-col sm:items-end justify-center">
+                            <div id="clock-in-digital-time" class="font-mono text-2xl sm:text-3xl font-black text-amber-400 tracking-wider">
+                                00:00:00
+                            </div>
+                            <div id="clock-in-date-label" class="font-mono text-xs text-slate-400 mt-0.5">
+                                ----/--/--
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- 目前值勤狀態橫幅 -->
+                    <div id="duty-status-banner" class="rounded-xl p-4 border flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-occ-card border-occ-border">
+                        <div class="flex items-center gap-3">
+                            <span id="duty-status-dot" class="w-3 h-3 rounded-full bg-slate-500"></span>
+                            <div>
+                                <div class="text-xs font-mono text-slate-400 uppercase">R LINE DUTY STATUS</div>
+                                <div id="duty-status-text" class="text-sm sm:text-base font-black text-white mt-0.5">
+                                    尚未簽到（待命中）
+                                </div>
+                            </div>
+                        </div>
+                        <div class="bg-occ-bg border border-occ-border rounded-lg px-3.5 py-2 text-right">
+                            <div class="text-[11px] font-mono text-slate-400">本次累計執勤時長</div>
+                            <div id="duty-duration-timer" class="font-mono text-base sm:text-lg font-bold text-rose-400">00:00:00</div>
+                        </div>
+                    </div>
+
+                    <!-- 淡水信義線車站／區段與崗位選擇 -->
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        <div>
+                            <label for="duty-station-select" class="block text-xs font-bold text-slate-300 mb-2">
+                                選擇 R 淡水信義線值勤車站 / 區段
+                            </label>
+                            <select id="duty-station-select" class="w-full bg-occ-bg border border-occ-border rounded-xl px-4 py-3 text-sm font-bold text-white focus:outline-none focus:border-metro-red">
+                                <option value="R 淡水信義線 全線正線運轉 (R01 廣慈/奉天宮 ↔ R28 淡水)">R 淡水信義線 全線正線運轉 (R01 廣慈/奉天宮↔ R28 淡水)</option>
+                                <option value="R28 淡水站 (Tamsui)">R28 淡水站 (Tamsui)</option>
+                                <option value="R22 北投站 / 北投機廠 (Beitou & Depot)">R22 北投站 / R22A 新北投 (Beitou & Depot)</option>
+                                <option value="R16 士林 / R15 劍潭區段">R16 士林 / R15 劍潭區段</option>
+                                <option value="R11 中山 / R10 台北車站">R11 中山 / R10 台北車站</option>
+                                <option value="R08 中正紀念堂 / R05 大安">R08 中正紀念堂 / R05 大安</option>
+                                <option value="R03 台北101/世貿 / R01 廣慈/奉天宮">R05 大安 / R01 廣慈/奉天宮</option>
+                            </select>
+                        </div>
+
+                        <div>
+                            <label for="duty-position-select" class="block text-xs font-bold text-slate-300 mb-2">
+                                選擇執勤崗位 (Duty Position)
+                            </label>
+                            <select id="duty-position-select" class="w-full bg-occ-bg border border-occ-border rounded-xl px-4 py-3 text-sm font-bold text-white focus:outline-none focus:border-metro-red">
+                                <option value="列車駕駛 (Train Operator)">列車駕駛 (Train Operator)</option>
+                                <option value="車站站務員 (Station Staff)">車站站務員 (Station Staff)</option>
+                                <option value="機廠調車員 (Depot Shunter)">機廠調車員 (Depot Shunter)</option>
+                                <option value="路線督導員 (Line Supervisor)">路線督導員 (Line Supervisor)</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <!-- 上班打卡 / 下班簽退 按鈕組 -->
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2">
+                        <button type="button" id="btn-clock-in" onclick="handleClockIn()" class="py-4 px-6 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-40 disabled:cursor-not-allowed text-white font-black text-base tracking-wider transition shadow-lg border border-emerald-400/30">
+                            上班打卡 (CLOCK IN)
+                        </button>
+                        <button type="button" id="btn-clock-out" onclick="handleClockOut()" disabled class="py-4 px-6 rounded-xl bg-metro-red hover:bg-rose-700 disabled:opacity-40 disabled:cursor-not-allowed text-white font-black text-base tracking-wider transition shadow-lg border border-rose-400/30">
+                            下班簽退 (CLOCK OUT)
+                        </button>
+                    </div>
+                </div>
+
+                <!-- 個人近期打卡紀錄表 -->
+                <div class="bg-occ-panel border border-occ-border rounded-2xl p-5 sm:p-6 space-y-4">
+                    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-occ-border pb-3">
+                        <div>
+                            <h3 class="text-base sm:text-lg font-black text-white">個人近期打卡紀錄表 (Attendance Logs)</h3>
+                            <p class="text-xs text-slate-400 mt-0.5">僅記錄 R 淡水信義線出勤與簽退時數。</p>
+                        </div>
+                        <span id="attendance-record-count" class="font-mono text-xs text-slate-400 bg-occ-bg px-3 py-1 rounded-lg border border-occ-border self-start sm:self-center">
+                            共 0 筆紀錄
+                        </span>
+                    </div>
+
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-left border-collapse">
+                            <thead>
+                                <tr class="border-b border-occ-border text-[11px] font-mono uppercase text-slate-400 bg-occ-bg/60">
+                                    <th class="py-3 px-3 rounded-tl-lg">日期 / 時間</th>
+                                    <th class="py-3 px-3">動作</th>
+                                    <th class="py-3 px-3">值勤車站 / 區段</th>
+                                    <th class="py-3 px-3">執勤崗位</th>
+                                    <th class="py-3 px-3 rounded-tr-lg">備註</th>
+                                </tr>
+                            </thead>
+                            <tbody id="attendance-logs-tbody" class="divide-y divide-occ-border/60 text-xs sm:text-sm">
+                                <!-- 由 JS 動態渲染 -->
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </section>
+
+            <!-- ========================================== -->
+            <!-- 分頁二：02. 一般公告 (General Announcements) -->
+            <!-- ========================================== -->
+            <section id="view-announcements" class="hidden space-y-5">
+                <div class="bg-occ-panel border border-occ-border rounded-2xl p-5 sm:p-6 space-y-5">
+                    <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4 border-b border-occ-border pb-4">
+                        <div>
+                            <div class="flex items-center gap-2">
+                                <span class="w-2 h-5 bg-metro-red rounded-sm"></span>
+                                <h2 class="text-lg sm:text-xl font-black text-white">R 淡水信義線 一般公告 (General Bulletins)</h2>
+                            </div>
+                            <p id="announcement-permission-hint" class="text-xs sm:text-sm text-slate-400 mt-1">
+                                檢視淡水信義線團隊行政通知、排班異動與系統更新公告。
+                            </p>
+                        </div>
+
+                        <!-- 篩選器與發布按鈕 (依身分組權限顯示) -->
+                        <div class="flex flex-wrap items-center gap-2.5">
+                            <input type="text" id="filter-ann-keyword" oninput="renderBulletins()" placeholder="搜尋公告關鍵字..." class="bg-occ-bg border border-occ-border rounded-lg px-3 py-2 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-metro-red">
+
+                            <select id="filter-ann-category" onchange="renderBulletins()" class="bg-occ-bg border border-occ-border rounded-lg px-3 py-2 text-xs font-bold text-white focus:outline-none focus:border-metro-red">
+                                <option value="ALL">所有分類</option>
+                                <option value="行政通知">行政通知</option>
+                                <option value="排班異動">排班異動</option>
+                                <option value="系統更新">系統更新</option>
+                                <option value="活動訓練">活動訓練</option>
+                            </select>
+
+                            <!-- 僅具公告管理權限之身分組可見 -->
+                            <div id="bulletin-admin-controls">
+                                <button type="button" onclick="toggleBulletinForm()" class="px-4 py-2 rounded-lg bg-metro-red hover:bg-rose-700 text-white text-xs font-bold transition flex items-center gap-1.5 shadow-sm">
+                                    <span class="font-mono text-sm leading-none">+</span>
+                                    <span>發布一般公告</span>
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- 新增一般公告表單 -->
+                    <form id="new-bulletin-form" onsubmit="handleCreateBulletin(event)" class="hidden bg-occ-card border border-metro-red/50 rounded-xl p-4 sm:p-5 space-y-4">
+                        <div class="flex items-center justify-between border-b border-occ-border pb-2.5">
+                            <h3 class="text-sm font-bold text-rose-400 font-mono uppercase tracking-wider">[NEW POST] 發布淡水信義線一般公告</h3>
+                            <button type="button" onclick="toggleBulletinForm()" class="text-xs text-slate-400 hover:text-white px-2 py-1">取消 [ESC]</button>
+                        </div>
+                        
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                            <div>
+                                <label class="block text-xs font-bold text-slate-300 mb-1.5">公告分類</label>
+                                <select id="b-category" class="w-full bg-occ-bg border border-occ-border rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-metro-red">
+                                    <option value="行政通知">行政通知</option>
+                                    <option value="排班異動">排班異動</option>
+                                    <option value="系統更新">系統更新</option>
+                                    <option value="活動訓練">活動訓練</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label class="block text-xs font-bold text-slate-300 mb-1.5">是否置頂重要公告</label>
+                                <select id="b-pinned" class="w-full bg-occ-bg border border-occ-border rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-metro-red">
+                                    <option value="false">一般公告</option>
+                                    <option value="true">置頂重要公告 (PINNED)</option>
+                                </select>
+                            </div>
+                        </div>
+
+                        <div>
+                            <label class="block text-xs font-bold text-slate-300 mb-1.5">公告標題</label>
+                            <input type="text" id="b-title" required placeholder="例如：本週六晚間 20:00 淡水信義線全線團練與排班通知" class="w-full bg-occ-bg border border-occ-border rounded-lg px-3 py-2 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-metro-red">
+                        </div>
+
+                        <div>
+                            <label class="block text-xs font-bold text-slate-300 mb-1.5">公告內容</label>
+                            <textarea id="b-content" rows="3" required placeholder="請輸入公告詳細內容與注意事項..." class="w-full bg-occ-bg border border-occ-border rounded-lg px-3 py-2 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-metro-red"></textarea>
+                        </div>
+
+                        <div class="flex justify-end gap-3">
+                            <button type="button" onclick="toggleBulletinForm()" class="px-4 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-bold">取消</button>
+                            <button type="submit" class="px-5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold">確認發布</button>
+                        </div>
+                    </form>
+
+                    <!-- 一般公告列表容器 -->
+                    <div id="bulletins-list" class="space-y-3.5">
+                        <!-- 由 JS 動態渲染 -->
+                    </div>
+                </div>
+            </section>
+
+            <!-- ========================================== -->
+            <!-- 分頁三：03. 其他 (Others)                    -->
+            <!-- ========================================== -->
+            <section id="view-others" class="hidden space-y-6">
+                
+                <!-- 1. 個人帳號與自動辨識之身分組資訊卡 -->
+                <div class="bg-occ-panel border border-occ-border rounded-2xl p-5 sm:p-6 space-y-4">
+                    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-occ-border pb-4">
+                        <div>
+                            <div class="flex items-center gap-2">
+                                <span class="w-2 h-5 bg-metro-red rounded-sm"></span>
+                                <h2 class="text-lg sm:text-xl font-black text-white">個人帳號與所屬身分組 (Account & Role Group)</h2>
+                            </div>
+                            <p class="text-xs sm:text-sm text-slate-400 mt-1">系統依登入帳號自動對應之淡水信義線職級身分組與權限狀態。</p>
+                        </div>
+                        <button type="button" onclick="resetLocalData()" class="self-start sm:self-center px-3.5 py-2 rounded-lg bg-slate-800 hover:bg-rose-900 text-slate-200 hover:text-white border border-slate-600 hover:border-rose-700 text-xs font-bold transition">
+                            重置本機打卡與公告資料
+                        </button>
+                    </div>
+
+                    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                        <div class="bg-occ-bg border border-occ-border rounded-xl p-4">
+                            <div class="text-[11px] font-mono text-slate-400 uppercase">ACCOUNT / UID</div>
+                            <div id="other-account-uid" class="font-mono text-base font-black text-white mt-1">--</div>
+                        </div>
+                        <div class="bg-occ-bg border border-occ-border rounded-xl p-4">
+                            <div class="text-[11px] font-mono text-slate-400 uppercase">STAFF NAME</div>
+                            <div id="other-account-name" class="text-base font-black text-slate-100 mt-1">--</div>
+                        </div>
+                        <div class="bg-occ-bg border border-metro-red/60 rounded-xl p-4">
+                            <div class="text-[11px] font-mono text-rose-400 uppercase">ASSIGNED ROLE GROUP (身分組)</div>
+                            <div id="other-account-role" class="text-base font-black text-white mt-1">--</div>
+                        </div>
+                        <div class="bg-occ-bg border border-occ-border rounded-xl p-4">
+                            <div class="text-[11px] font-mono text-slate-400 uppercase">BULLETIN PERMISSION</div>
+                            <div id="other-account-perm" class="text-sm font-bold text-emerald-400 mt-1">--</div>
+                        </div>
+                    </div>
+
+                    <!-- 六大身分組總覽 -->
+                    <div class="pt-3 border-t border-occ-border/80 space-y-2.5">
+                        <div class="text-xs font-mono font-bold text-slate-300 uppercase">
+                            R 淡水信義線 六大身分組權限總覽
+                        </div>
+                        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 text-xs">
+                            <div class="bg-occ-bg border border-occ-border rounded-xl p-3">
+                                <span class="px-2 py-0.5 rounded font-bold bg-metro-red text-white">創辦/副創辦</span>
+                                <div class="text-slate-300 mt-1.5">最高決策與營運統籌 · 可發布/刪除公告</div>
+                            </div>
+                            <div class="bg-occ-bg border border-occ-border rounded-xl p-3">
+                                <span class="px-2 py-0.5 rounded font-bold bg-amber-600 text-white">經理/副經理</span>
+                                <div class="text-slate-300 mt-1.5">日常排班與路線管理 · 可發布/刪除公告</div>
+                            </div>
+                            <div class="bg-occ-bg border border-occ-border rounded-xl p-3">
+                                <span class="px-2 py-0.5 rounded font-bold bg-cyan-700 text-white">助理</span>
+                                <div class="text-slate-300 mt-1.5">站務與行政支援 · 公告唯讀瀏覽</div>
+                            </div>
+                            <div class="bg-occ-bg border border-occ-border rounded-xl p-3">
+                                <span class="px-2 py-0.5 rounded font-bold bg-indigo-700 text-white">開發</span>
+                                <div class="text-slate-300 mt-1.5">系統、列車與廣播維護 · 可發布/刪除公告</div>
+                            </div>
+                            <div class="bg-occ-bg border border-occ-border rounded-xl p-3">
+                                <span class="px-2 py-0.5 rounded font-bold bg-rose-800 text-white">管理員</span>
+                                <div class="text-slate-300 mt-1.5">伺服器秩序與權限維護 · 可發布/刪除公告</div>
+                            </div>
+                            <div class="bg-occ-bg border border-occ-border rounded-xl p-3">
+                                <span class="px-2 py-0.5 rounded font-bold bg-emerald-700 text-white">員工</span>
+                                <div class="text-slate-300 mt-1.5">淡水信義線執勤人員 · 公告唯讀瀏覽</div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 2. R 淡水信義線全線車站代碼速查表 (純文字色塊) -->
+                <div class="bg-occ-panel border border-occ-border rounded-2xl p-5 sm:p-6 space-y-4">
+                    <div class="border-b border-occ-border pb-3">
+                        <div class="flex items-center gap-2">
+                            <span class="w-2 h-5 bg-metro-red rounded-sm"></span>
+                            <h2 class="text-lg sm:text-xl font-black text-white">R 淡水信義線 全線車站代碼速查表</h2>
+                        </div>
+                        <p class="text-xs sm:text-sm text-slate-400 mt-1">R02 象山 至 R28 淡水（含 R22A 新北投支線）標準車站編號一覽。</p>
+                    </div>
+
+                    <div id="r-line-stations-grid" class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-6 gap-2.5">
+                        <!-- 由 JS 動態渲染純文字車站卡片 -->
+                    </div>
+                </div>
+
+                <!-- 3. 常用伺服器指令速查 (一鍵複製) -->
+                <div class="bg-occ-panel border border-occ-border rounded-2xl p-5 sm:p-6 space-y-4">
+                    <div class="border-b border-occ-border pb-3">
+                        <div class="flex items-center gap-2">
+                            <span class="w-2 h-5 bg-metro-red rounded-sm"></span>
+                            <h2 class="text-lg sm:text-xl font-black text-white">淡水信義線 常用指令速查 (Commands)</h2>
+                        </div>
+                        <p class="text-xs sm:text-sm text-slate-400 mt-1">點擊 COPY 按鈕即可一鍵複製至剪貼簿。</p>
+                    </div>
+
+                    <div id="commands-list" class="space-y-2.5">
+                        <!-- 由 JS 動態渲染 -->
+                    </div>
+                </div>
+
+            </section>
+
+        </main>
+
+        <!-- 頁尾資訊 -->
+        <footer class="bg-occ-panel border-t border-occ-border mt-10">
+            <div class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-5 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-slate-400">
+                <div class="flex items-center gap-2 font-mono">
+                    <span class="inline-block w-2.5 h-2.5 bg-metro-red rounded-sm"></span>
+                    <span>TAIPEI METRO SIMULATOR (TMS) — R TAMSUI-XINYI LINE</span>
+                </div>
+                <div class="text-center sm:text-right">
+                    淡水信義線員工專用網站 · 純文字零圖片介面
+                </div>
+            </div>
+        </footer>
+    </div>
+
+    <!-- 隱藏的複製專用文字框 -->
+    <textarea id="clipboard-helper" class="fixed -top-96 left-0 opacity-0 pointer-events-none" aria-hidden="true"></textarea>
+
+    <script>
+        /**
+         * 台北捷運模擬器 (TMS) R 淡水信義線 員工專用網站核心邏輯
+         * 1. 登入僅需輸入「帳號」與「密碼」，登入後自動查詢內建資料庫辨識所屬「身分組」
+         * 2. 全站專屬「R 淡水信義線」(#E3002C)，無圖片純文字設計
+         * 3. 僅保留「01. 執勤打卡」、「02. 一般公告」、「03. 其他」三大功能
+         */
+
+        // ==========================================
+        // 1. 內建員工帳號資料庫 (帳號 -> 自動對應身分組與權限)
+        // ==========================================
+        const ACCOUNT_DATABASE = [
+            {
+                account: 'nooob',
+                password: 'tms0216',
+                name: '創辦/副創辦',
+                roleGroup: '創辦/副創辦',
+                badgeStyle: 'bg-metro-red text-white border border-rose-400/50',
+                canManageBulletins: true,
+                defaultStation: 'R 淡水信義線 全線正線運轉 (R02 象山 ↔ R28 淡水)',
+                defaultPosition: '路線督導員 (Line Supervisor)'
+            },
+            {
+                account: 'yuck',
+                password: 'tms2026',
+                name: '經理/副經理',
+                roleGroup: '經理/副經理',
+                badgeStyle: 'bg-amber-600 text-white border border-amber-400/50',
+                canManageBulletins: true,
+                defaultStation: 'R22 北投站 / 北投機廠 (Beitou & Depot)',
+                defaultPosition: '路線督導員 (Line Supervisor)'
+            },
+            {
+                account: 'asst01',
+                password: 'tms2026',
+                name: '助理',
+                roleGroup: '助理',
+                badgeStyle: 'bg-indigo-700 text-white border border-indigo-400/40',
+                canManageBulletins: false,
+                defaultStation: 'R11 中山 / R10 台北車站',
+                defaultPosition: '車站站務員 (Station Staff)'
+            },
+            {
+                account: 'dev01',
+                password: 'tms2026',
+                name: '開發',
+                roleGroup: '開發',
+                badgeStyle: 'bg-cyan-700 text-white border border-cyan-400/40',
+                canManageBulletins: true,
+                defaultStation: 'R22 北投站 / 北投機廠 (Beitou & Depot)',
+                defaultPosition: '機廠調車員 (Depot Shunter)'
+            },
+            {
+                account: 'admin01',
+                password: 'tms2026',
+                name: '管理員',
+                roleGroup: '管理員',
+                badgeStyle: 'bg-purple-700 text-white border border-purple-400/40',
+                canManageBulletins: true,
+                defaultStation: 'R 淡水信義線 全線正線運轉 (R02 象山 ↔ R28 淡水)',
+                defaultPosition: '路線督導員 (Line Supervisor)'
+            },
+            {
+                account: 'rite291',
+                password: 'tms 1000',
+                name: '員工',
+                roleGroup: '員工',
+                badgeStyle: 'bg-emerald-700 text-white border border-emerald-400/40',
+                canManageBulletins: false,
+                defaultStation: 'R 淡水信義線 全線正線運轉 (R02 象山 ↔ R28 淡水)',
+                defaultPosition: '列車駕駛 (Train Operator)'
+            },
+            {
+                account: 'staff02',
+                password: 'rline202',
+                name: '員工',
+                roleGroup: '員工',
+                badgeStyle: 'bg-emerald-700 text-white border border-emerald-400/40',
+                canManageBulletins: false,
+                defaultStation: 'R28 淡水站 (Tamsui)',
+                defaultPosition: '車站站務員 (Station Staff)'
+            },
+            {
+                account: 'staff03',
+                password: 'tamsui303',
+                name: '員工',
+                roleGroup: '員工',
+                badgeStyle: 'bg-emerald-700 text-white border border-emerald-400/40',
+                canManageBulletins: false,
+                defaultStation: 'R22 北投站 / R22A 新北投(Beitou & Depot)',
+                defaultPosition: '列車駕駛 (Train Operator)'
+            },
+            {
+                account: 'staff04',
+                password: 'xinyi404',
+                name: '員工',
+                roleGroup: '員工',
+                badgeStyle: 'bg-emerald-700 text-white border border-emerald-400/40',
+                canManageBulletins: false,
+                defaultStation: 'R11 中山 / R10 台北車站',
+                defaultPosition: '車站站務員 (Station Staff)'
+            },
+            {
+                account: 'staff05',
+                password: 'beitou505',
+                name: '員工',
+                roleGroup: '員工',
+                badgeStyle: 'bg-emerald-700 text-white border border-emerald-400/40',
+                canManageBulletins: false,
+                defaultStation: 'R05 大安 / R01 廣慈/奉天宮',
+                defaultPosition: '列車駕駛 (Train Operator)'
+            }
+        ];
+
+        const STORAGE_KEYS = {
+            SESSION: 'tms_rline_session_v4',
+            ATTENDANCE_LOGS: 'tms_rline_attendance_logs_v4',
+            ACTIVE_DUTY: 'tms_rline_active_duty_v4',
+            BULLETINS: 'tms_rline_bulletins_v4'
+        };
+
+        let currentUser = null; // 登入後對應的員工資料庫物件
+        let activeDuty = null;  // { startTimeISO, station, position }
+        let attendanceLogs = [];
+        let bulletinsData = [];
+
+        // R 淡水信義線全線車站清單
+        const rLineStations = [
+            { code: 'R28', name: '淡水', note: '終點站' },
+            { code: 'R27', name: '紅樹林', note: '轉乘淡海輕軌' },
+            { code: 'R26', name: '竹圍', note: '高架站' },
+            { code: 'R25', name: '關渡', note: '高架站' },
+            { code: 'R24', name: '忠義', note: '高架站' },
+            { code: 'R23', name: '復興崗', note: '鄰近北投機廠' },
+            { code: 'R22', name: '北投', note: '新北投支線轉乘' },
+            { code: 'R22A', name: '新北投', note: '新北投支線終點' },
+            { code: 'R21', name: '奇岩', note: '高架站' },
+            { code: 'R20', name: '唭哩岸', note: '高架站' },
+            { code: 'R19', name: '石牌', note: '高架站' },
+            { code: 'R18', name: '明德', note: '高架站' },
+            { code: 'R17', name: '芝山', note: '高架站' },
+            { code: 'R16', name: '士林', note: '高架站' },
+            { code: 'R15', name: '劍潭', note: '高架站' },
+            { code: 'R14', name: '圓山', note: '高架站' },
+            { code: 'R13', name: '民權西路', note: '轉乘中和新蘆線' },
+            { code: 'R12', name: '雙連', note: '地下站' },
+            { code: 'R11', name: '中山', note: '轉乘松山新店線' },
+            { code: 'R10', name: '台北車站', note: '轉乘板南線/台高鐵' },
+            { code: 'R09', name: '台大醫院', note: '地下站' },
+            { code: 'R08', name: '中正紀念堂', note: '轉乘松山新店線' },
+            { code: 'R07', name: '東門', note: '轉乘中和新蘆線' },
+            { code: 'R06', name: '大安森林公園', note: '地下站' },
+            { code: 'R05', name: '大安', note: '區間車終點/轉乘文湖線' },
+            { code: 'R04', name: '信義安和', note: '地下站' }, 
+            { code: 'R03', name: '台北101/世貿', note: '地下站' },
+            { code: 'R02', name: '象山', note: '地下站' },
+            { code: 'R01', name: '廣慈/奉天宮',note: '終點站'}
+        ];
+
+        // 預設一般公告
+        const defaultBulletins = [
+            {
+                id: 'ANN-20261128-01',
+                category: '行政通知',
+                pinned: true,
+                title: '【重要】R 淡水信義線全線執勤打卡與 /TMSM 掛牌規範',
+                content: '請所有淡水信義線值勤人員在進入遊戲伺服器執勤前，務必先登入本網站完成「上班打卡」，並於遊戲內輸入 /TMSM 掛載對應身分組徽章。下線離開前請記得點擊「下班簽退」以紀錄完整值勤時數。',
+                author: '創辦/副創辦 (nooob)',
+                timestamp: '2026-11-28 09:00'
+            },
+            {
+                id: 'ANN-20261128-02',
+                category: '系統更新',
+                pinned: false,
+                title: 'R22 北投站至 R22A 新北投支線列車廣播與月台門同步優化',
+                content: '本次更新已修復新北投支線單線雙向運轉時的月台門開啟延遲問題，並更新 R28 淡水往返 R02 象山區間的進站廣播音效。請各位執勤人員留意測試回報。',
+                author: '經理/副經理 (yuck)',
+                timestamp: '2026-11-27 21:30'
+            },
+            {
+                id: 'ANN-20261126-03',
+                category: '活動訓練',
+                pinned: false,
+                title: '本週末晚間 20:30 淡水信義線尖峰班距（象山－大安－淡水）聯運活動',
+                content: '本週六晚間 20:30 將舉辦淡水信義線尖峰時段聯運活動，預計加開「R05 大安 ↔ R22 北投」區間車班次。歡迎淡水信義線值勤人員提前 10 分鐘上線打卡報到。',
+                author: '創辦/副創辦 (nooob)',
+                timestamp: '2026-11-26 18:15'
+            }
+        ];
+
+        // 常用指令清單
+        const quickCommands = [
+            { cmd: '/TMSM', desc: '開啟台北捷運模擬器員工身分組選單，自動套用頭頂職級銘牌。' },
+            { cmd: '/TMSM duty R', desc: '設定目前執勤路線為「R 淡水信義線」，同步顯示於值勤名單。' },
+            { cmd: '/train announce [內容]', desc: '於駕駛室內發送淡水信義線車廂廣播訊息。' },
+            { cmd: '/psd toggle', desc: '【站務/駕駛】手動切換目前停靠月台門開關狀態。' }
+        ];
+
+        // ==========================================
+        // 2. 資料載入與儲存 (localStorage)
+        // ==========================================
+        function loadPersistedData() {
+            try {
+                const savedBulletins = localStorage.getItem(STORAGE_KEYS.BULLETINS);
+                bulletinsData = savedBulletins ? JSON.parse(savedBulletins) : [...defaultBulletins];
+
+                const savedLogs = localStorage.getItem(STORAGE_KEYS.ATTENDANCE_LOGS);
+                attendanceLogs = savedLogs ? JSON.parse(savedLogs) : [];
+
+                const savedDuty = localStorage.getItem(STORAGE_KEYS.ACTIVE_DUTY);
+                activeDuty = savedDuty ? JSON.parse(savedDuty) : null;
+
+                const savedSession = localStorage.getItem(STORAGE_KEYS.SESSION);
+                if (savedSession) {
+                    const parsed = JSON.parse(savedSession);
+                    // 重新從資料庫核對最新身分組設定
+                    const matched = ACCOUNT_DATABASE.find(u => u.account === parsed.account);
+                    if (matched) {
+                        currentUser = matched;
+                    }
+                }
+            } catch (e) {
+                bulletinsData = [...defaultBulletins];
+                attendanceLogs = [];
+                activeDuty = null;
+            }
+        }
+
+        function saveBulletins() {
+            try {
+                localStorage.setItem(STORAGE_KEYS.BULLETINS, JSON.stringify(bulletinsData));
+            } catch (e) {}
+        }
+
+        function saveAttendanceState() {
+            try {
+                localStorage.setItem(STORAGE_KEYS.ATTENDANCE_LOGS, JSON.stringify(attendanceLogs));
+                if (activeDuty) {
+                    localStorage.setItem(STORAGE_KEYS.ACTIVE_DUTY, JSON.stringify(activeDuty));
+                } else {
+                    localStorage.removeItem(STORAGE_KEYS.ACTIVE_DUTY);
+                }
+            } catch (e) {}
+        }
+
+        // ==========================================
+        // 3. 純帳號密碼登入驗證與自動身分組辨識
+        // ==========================================
+        function normalizeAccount(val) {
+            return String(val || '').trim().toLowerCase();
+        }
+
+        function normalizePassword(val) {
+            // 僅去除前後多餘空白並摺疊連續空白，同時保留一般密碼與含單一空白之密碼
+            return String(val || '').trim().replace(/\s+/g, ' ');
+        }
+
+        function togglePasswordVisibility() {
+            const pwInput = document.getElementById('login-password');
+            const toggleBtn = document.getElementById('toggle-pw-btn');
+            if (pwInput.type === 'password') {
+                pwInput.type = 'text';
+                toggleBtn.textContent = '[隱藏]';
+            } else {
+                pwInput.type = 'password';
+                toggleBtn.textContent = '[顯示]';
+            }
+        }
+
+        function showLoginError(mainMsg, detailMsg = '') {
+            const errorBox = document.getElementById('login-error-box');
+            const mainEl = document.getElementById('login-error-main');
+            const detailEl = document.getElementById('login-error-detail');
+            mainEl.textContent = mainMsg;
+            detailEl.textContent = detailMsg;
+            errorBox.classList.remove('hidden');
+        }
+
+        function clearLoginError() {
+            const errorBox = document.getElementById('login-error-box');
+            const mainEl = document.getElementById('login-error-main');
+            const detailEl = document.getElementById('login-error-detail');
+            mainEl.textContent = '[ERROR] 帳號或密碼錯誤，請重新確認後再試。';
+            detailEl.textContent = '';
+            errorBox.classList.add('hidden');
+        }
+
+        function resetSessionAndCache() {
+            try {
+                localStorage.removeItem(STORAGE_KEYS.SESSION);
+            } catch (e) {}
+            currentUser = null;
+            clearLoginError();
+            document.getElementById('login-password').value = '';
+            showToast('已清除本機登入快取。', 'info');
+        }
+
+        function handleLogin(event) {
+            event.preventDefault();
+            try {
+                const rawAccount = document.getElementById('login-account').value;
+                const rawPassword = document.getElementById('login-password').value;
+
+                const normAccount = normalizeAccount(rawAccount);
+                const normPassword = normalizePassword(rawPassword);
+
+                if (!normAccount || !normPassword) {
+                    showLoginError('[ERROR] 請完整輸入員工帳號與密碼。', '欄位不可為空白。');
+                    showToast('請輸入帳號與密碼。', 'error');
+                    return;
+                }
+
+                // 先依正規化帳號尋找員工資料
+                const accountRecord = ACCOUNT_DATABASE.find(
+                    u => normalizeAccount(u.account) === normAccount
+                );
+
+                if (!accountRecord) {
+                    showLoginError(
+                        `[ERROR] 查無此員工帳號：「${escapeHtml(rawAccount.trim())}」`,
+                        '請確認帳號拼字是否正確，或點擊下方「清除本機登入快取」後重試。'
+                    );
+                    showToast('登入失敗：查無此員工帳號。', 'error');
+                    return;
+                }
+
+                // 比對密碼（支援精確比對與空白正規化比對，避免行動裝置自動補空白造成失敗）
+                const passwordMatched =
+                    rawPassword === accountRecord.password ||
+                    normPassword === normalizePassword(accountRecord.password);
+
+                if (!passwordMatched) {
+                    showLoginError(
+                        `[ERROR] 帳號「${accountRecord.account}」密碼驗證失敗`,
+                        '請檢查密碼大小寫、英數字或空白字元是否輸入正確。'
+                    );
+                    showToast('登入失敗：密碼不正確。', 'error');
+                    return;
+                }
+
+                clearLoginError();
+                currentUser = accountRecord;
+
+                try {
+                    localStorage.setItem(STORAGE_KEYS.SESSION, JSON.stringify({ account: accountRecord.account }));
+                } catch (e) {}
+
+                enterPortal();
+                showToast(`登入成功！已自動辨識身分組：${accountRecord.roleGroup}`, 'success');
+            } catch (err) {
+                showLoginError('[ERROR] 登入驗證發生未預期錯誤', '請嘗試重新整理頁面後再登入。');
+                showToast('登入過程發生錯誤。', 'error');
+            }
+        }
+
+        function enterPortal() {
+            if (!currentUser) return;
+
+            document.getElementById('login-gate').classList.add('hidden');
+            document.getElementById('portal-shell').classList.remove('hidden');
+
+            // 1. 更新頂部導覽列身分組徽章與顯示名稱
+            const badgeEl = document.getElementById('header-role-badge');
+            badgeEl.textContent = currentUser.roleGroup;
+            badgeEl.className = `px-2.5 py-0.5 rounded text-[11px] font-bold ${currentUser.badgeStyle}`;
+            document.getElementById('header-user-label').textContent = `${currentUser.name} [${currentUser.account}]`;
+
+            // 2. 更新登入後身分組確認橫幅
+            document.getElementById('welcome-user-name').textContent = `${currentUser.name} (${currentUser.account})`;
+            document.getElementById('welcome-role-group').textContent = currentUser.roleGroup;
+            document.getElementById('welcome-permission-tag').textContent = currentUser.canManageBulletins
+                ? '公告權限：可發布 / 刪除公告'
+                : '公告權限：唯讀瀏覽模式';
+
+            // 3. 更新「03. 其他」個人帳號與身分組資訊卡
+            document.getElementById('other-account-uid').textContent = currentUser.account;
+            document.getElementById('other-account-name').textContent = currentUser.name;
+            document.getElementById('other-account-role').textContent = currentUser.roleGroup;
+            const permEl = document.getElementById('other-account-perm');
+            if (currentUser.canManageBulletins) {
+                permEl.textContent = '具備公告發布與管理權限';
+                permEl.className = 'text-sm font-bold text-emerald-400 mt-1';
+            } else {
+                permEl.textContent = '一般瀏覽權限（唯讀）';
+                permEl.className = 'text-sm font-bold text-slate-300 mt-1';
+            }
+
+            // 4. 依身分組權限控制「02. 一般公告」管理按鈕
+            const adminControls = document.getElementById('bulletin-admin-controls');
+            const bulletinForm = document.getElementById('new-bulletin-form');
+            const permHint = document.getElementById('announcement-permission-hint');
+
+            if (currentUser.canManageBulletins) {
+                adminControls.classList.remove('hidden');
+                permHint.textContent = `您的身分組為「${currentUser.roleGroup}」，可發布新一般公告或刪除既有公告。`;
+            } else {
+                adminControls.classList.add('hidden');
+                bulletinForm.classList.add('hidden');
+                permHint.textContent = `您的身分組為「${currentUser.roleGroup}」，目前為唯讀檢視模式。`;
+            }
+
+            // 若目前未在值勤中，預設帶入該員工的常用車站與崗位
+            if (!activeDuty) {
+                document.getElementById('duty-station-select').value = currentUser.defaultStation;
+                document.getElementById('duty-position-select').value = currentUser.defaultPosition;
+            }
+
+            // 預設顯示「01. 執勤打卡」並渲染所有畫面
+            switchMainTab('attendance');
+            updateAttendanceUI();
+            renderBulletins();
+            renderStationsGrid();
+            renderCommandsList();
+        }
+
+        function handleLogout() {
+            currentUser = null;
+            try {
+                localStorage.removeItem(STORAGE_KEYS.SESSION);
+            } catch (e) {}
+
+            document.getElementById('login-password').value = '';
+            clearLoginError();
+            document.getElementById('portal-shell').classList.add('hidden');
+            document.getElementById('login-gate').classList.remove('hidden');
+            showToast('已安全登出系統。', 'info');
+        }
+
+        // ==========================================
+        // 4. 三大核心分頁切換 (打卡 / 一般公告 / 其他)
+        // ==========================================
+        function switchMainTab(tabKey) {
+            const tabs = ['attendance', 'announcements', 'others'];
+            tabs.forEach(key => {
+                const btn = document.getElementById(`nav-tab-${key}`);
+                const view = document.getElementById(`view-${key}`);
+                if (key === tabKey) {
+                    btn.className = 'px-3 py-2.5 rounded-xl text-xs sm:text-sm font-black tracking-wide transition text-center bg-metro-red text-white shadow-sm';
+                    view.classList.remove('hidden');
+                } else {
+                    btn.className = 'px-3 py-2.5 rounded-xl text-xs sm:text-sm font-black tracking-wide transition text-center bg-occ-bg text-slate-300 hover:bg-occ-card border border-occ-border';
+                    view.classList.add('hidden');
+                }
+            });
+        }
+
+        // ==========================================
+        // 5. 即時時鐘與執勤打卡邏輯 (分頁一)
+        // ==========================================
+        function updateClocks() {
+            const now = new Date();
+            const timeStr = new Intl.DateTimeFormat('zh-TW', {
+                timeZone: 'Asia/Taipei',
+                hour12: false,
+                hour: '2-digit',
+                minute: '2-digit',
+                second: '2-digit'
+            }).format(now);
+
+            const dateStr = new Intl.DateTimeFormat('zh-TW', {
+                timeZone: 'Asia/Taipei',
+                year: 'numeric',
+                month: '2-digit',
+                day: '2-digit',
+                weekday: 'short'
+            }).format(now);
+
+            const headerClock = document.getElementById('header-clock');
+            const bigClock = document.getElementById('clock-in-digital-time');
+            const dateLabel = document.getElementById('clock-in-date-label');
+
+            if (headerClock) headerClock.textContent = timeStr;
+            if (bigClock) bigClock.textContent = timeStr;
+            if (dateLabel) dateLabel.textContent = dateStr;
+
+            if (activeDuty && activeDuty.startTimeISO) {
+                const startMs = new Date(activeDuty.startTimeISO).getTime();
+                const diffSec = Math.max(0, Math.floor((now.getTime() - startMs) / 1000));
+                document.getElementById('duty-duration-timer').textContent = formatDuration(diffSec);
+            }
+        }
+
+        function formatDuration(totalSeconds) {
+            const hrs = String(Math.floor(totalSeconds / 3600)).padStart(2, '0');
+            const mins = String(Math.floor((totalSeconds % 3600) / 60)).padStart(2, '0');
+            const secs = String(totalSeconds % 60).padStart(2, '0');
+            return `${hrs}:${mins}:${secs}`;
+        }
+
+        function getFormattedTimestamp(dateObj) {
+            const pad = (n) => String(n).padStart(2, '0');
+            return `${dateObj.getFullYear()}-${pad(dateObj.getMonth() + 1)}-${pad(dateObj.getDate())} ${pad(dateObj.getHours())}:${pad(dateObj.getMinutes())}:${pad(dateObj.getSeconds())}`;
+        }
+
+        function handleClockIn() {
+            if (!currentUser) return;
+            if (activeDuty) {
+                showToast('您目前已在值勤狀態中，請勿重複打卡。', 'error');
+                return;
+            }
+
+            const station = document.getElementById('duty-station-select').value;
+            const position = document.getElementById('duty-position-select').value;
+            const now = new Date();
+
+            activeDuty = {
+                startTimeISO: now.toISOString(),
+                station,
+                position
+            };
+
+            const newLog = {
+                id: `LOG-${Date.now()}`,
+                timestamp: getFormattedTimestamp(now),
+                action: 'CLOCK_IN',
+                station,
+                position,
+                note: `[${currentUser.roleGroup}] 正常上班打卡`
+            };
+
+            attendanceLogs.unshift(newLog);
+            saveAttendanceState();
+            updateAttendanceUI();
+            showToast(`上班打卡成功！值勤地點：${station}`, 'success');
+        }
+
+        function handleClockOut() {
+            if (!currentUser || !activeDuty) {
+                showToast('目前尚無進行中的值勤班次。', 'error');
+                return;
+            }
+
+            const now = new Date();
+            const startMs = new Date(activeDuty.startTimeISO).getTime();
+            const diffSec = Math.max(1, Math.floor((now.getTime() - startMs) / 1000));
+            const durationStr = formatDuration(diffSec);
+
+            const newLog = {
+                id: `LOG-${Date.now()}`,
+                timestamp: getFormattedTimestamp(now),
+                action: 'CLOCK_OUT',
+                station: activeDuty.station,
+                position: activeDuty.position,
+                note: `下班簽退完成 · 本次執勤時長 ${durationStr}`
+            };
+
+            attendanceLogs.unshift(newLog);
+            activeDuty = null;
+            saveAttendanceState();
+            updateAttendanceUI();
+            showToast(`下班簽退成功！本次累計執勤時長：${durationStr}`, 'info');
+        }
+
+        function updateAttendanceUI() {
+            const btnIn = document.getElementById('btn-clock-in');
+            const btnOut = document.getElementById('btn-clock-out');
+            const stationSelect = document.getElementById('duty-station-select');
+            const posSelect = document.getElementById('duty-position-select');
+            const statusDot = document.getElementById('duty-status-dot');
+            const statusText = document.getElementById('duty-status-text');
+            const statusBanner = document.getElementById('duty-status-banner');
+            const durationTimer = document.getElementById('duty-duration-timer');
+
+            if (activeDuty) {
+                btnIn.disabled = true;
+                btnOut.disabled = false;
+                stationSelect.value = activeDuty.station;
+                posSelect.value = activeDuty.position;
+                stationSelect.disabled = true;
+                posSelect.disabled = true;
+
+                statusDot.className = 'w-3 h-3 rounded-full bg-emerald-400 animate-pulse';
+                statusBanner.className = 'rounded-xl p-4 border flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-emerald-950/30 border-emerald-700/60';
+                statusText.innerHTML = `<span class="text-emerald-400">值勤中 (ON DUTY)</span> · ${escapeHtml(activeDuty.station)} — ${escapeHtml(activeDuty.position)}`;
+            } else {
+                btnIn.disabled = false;
+                btnOut.disabled = true;
+                stationSelect.disabled = false;
+                posSelect.disabled = false;
+
+                statusDot.className = 'w-3 h-3 rounded-full bg-slate-500';
+                statusBanner.className = 'rounded-xl p-4 border flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-occ-card border-occ-border';
+                statusText.textContent = '尚未簽到（待命中）';
+                durationTimer.textContent = '00:00:00';
+            }
+
+            const tbody = document.getElementById('attendance-logs-tbody');
+            const countBadge = document.getElementById('attendance-record-count');
+            countBadge.textContent = `共 ${attendanceLogs.length} 筆紀錄`;
+
+            if (attendanceLogs.length === 0) {
+                tbody.innerHTML = `
+                    <tr>
+                        <td colspan="5" class="py-8 text-center text-slate-500 font-mono text-xs">
+                            尚無任何打卡紀錄，請點擊上方「上班打卡 (CLOCK IN)」開始值勤。
+                        </td>
+                    </tr>
+                `;
+                return;
+            }
+
+            tbody.innerHTML = attendanceLogs.map(log => {
+                const isClockIn = log.action === 'CLOCK_IN';
+                const actionBadge = isClockIn
+                    ? '<span class="px-2 py-0.5 rounded font-mono text-[11px] font-bold bg-emerald-950 text-emerald-300 border border-emerald-700">上班打卡</span>'
+                    : '<span class="px-2 py-0.5 rounded font-mono text-[11px] font-bold bg-rose-950 text-rose-300 border border-rose-700">下班簽退</span>';
+
+                return `
+                    <tr class="hover:bg-occ-card/60 transition">
+                        <td class="py-3 px-3 font-mono text-xs text-slate-300 whitespace-nowrap">${escapeHtml(log.timestamp)}</td>
+                        <td class="py-3 px-3 whitespace-nowrap">${actionBadge}</td>
+                        <td class="py-3 px-3 text-slate-200 font-medium">${escapeHtml(log.station)}</td>
+                        <td class="py-3 px-3 text-slate-300 whitespace-nowrap">${escapeHtml(log.position)}</td>
+                        <td class="py-3 px-3 text-xs text-slate-400">${escapeHtml(log.note)}</td>
+                    </tr>
+                `;
+            }).join('');
+        }
+
+        // ==========================================
+        // 6. 一般公告管理邏輯 (分頁二)
+        // ==========================================
+        function toggleBulletinForm() {
+            if (!currentUser || !currentUser.canManageBulletins) {
+                showToast('權限不足：您的身分組僅供瀏覽一般公告。', 'error');
+                return;
+            }
+            const form = document.getElementById('new-bulletin-form');
+            form.classList.toggle('hidden');
+            if (!form.classList.contains('hidden')) {
+                document.getElementById('b-title').focus();
+            }
+        }
+
+        function handleCreateBulletin(event) {
+            event.preventDefault();
+            if (!currentUser || !currentUser.canManageBulletins) return;
+
+            const category = document.getElementById('b-category').value;
+            const pinned = document.getElementById('b-pinned').value === 'true';
+            const title = document.getElementById('b-title').value.trim();
+            const content = document.getElementById('b-content').value.trim();
+
+            if (!title || !content) return;
+
+            const now = new Date();
+            const pad = (n) => String(n).padStart(2, '0');
+            const timeStr = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())} ${pad(now.getHours())}:${pad(now.getMinutes())}`;
+            const idStr = `ANN-${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}-${pad(bulletinsData.length + 1)}`;
+
+            const newItem = {
+                id: idStr,
+                category,
+                pinned,
+                title,
+                content,
+                author: `${currentUser.name} (${currentUser.account})`,
+                timestamp: timeStr
+            };
+
+            bulletinsData.unshift(newItem);
+            saveBulletins();
+            document.getElementById('new-bulletin-form').reset();
+            document.getElementById('new-bulletin-form').classList.add('hidden');
+            renderBulletins();
+            showToast(`一般公告 [${idStr}] 已成功發布！`, 'success');
+        }
+
+        function deleteBulletin(id) {
+            if (!currentUser || !currentUser.canManageBulletins) {
+                showToast('權限不足：您的身分組無法刪除公告。', 'error');
+                return;
+            }
+            bulletinsData = bulletinsData.filter(item => item.id !== id);
+            saveBulletins();
+            renderBulletins();
+            showToast(`已移除公告 ${id}`, 'info');
+        }
+
+        function renderBulletins() {
+            const container = document.getElementById('bulletins-list');
+            const keyword = document.getElementById('filter-ann-keyword').value.trim().toLowerCase();
+            const categoryFilter = document.getElementById('filter-ann-category').value;
+            const canDelete = currentUser && currentUser.canManageBulletins;
+
+            // 先依是否置頂排序
+            const sorted = [...bulletinsData].sort((a, b) => (b.pinned === true ? 1 : 0) - (a.pinned === true ? 1 : 0));
+
+            const filtered = sorted.filter(item => {
+                const matchCat = categoryFilter === 'ALL' || item.category === categoryFilter;
+                const matchKw = !keyword ||
+                    item.title.toLowerCase().includes(keyword) ||
+                    item.content.toLowerCase().includes(keyword) ||
+                    item.author.toLowerCase().includes(keyword);
+                return matchCat && matchKw;
+            });
+
+            if (filtered.length === 0) {
+                container.innerHTML = `
+                    <div class="text-center py-8 bg-occ-bg rounded-xl border border-dashed border-occ-border text-slate-400 text-sm">
+                        查無符合條件的一般公告。
+                    </div>
+                `;
+                return;
+            }
+
+            container.innerHTML = filtered.map(item => `
+                <article class="bg-occ-card border ${item.pinned ? 'border-metro-red/70' : 'border-occ-border'} rounded-xl p-4 sm:p-5 transition hover:border-slate-600">
+                    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-occ-border/80">
+                        <div class="flex flex-wrap items-center gap-2">
+                            <span class="px-2 py-0.5 rounded text-xs font-mono font-bold bg-metro-red text-white">
+                                R 淡水信義線
+                            </span>
+                            <span class="px-2 py-0.5 rounded text-xs font-bold bg-slate-800 text-slate-200 border border-slate-700">
+                                ${escapeHtml(item.category)}
+                            </span>
+                            ${item.pinned ? '<span class="px-2 py-0.5 rounded text-[11px] font-mono font-bold bg-amber-500/20 text-amber-300 border border-amber-500/40">PINNED 置頂</span>' : ''}
+                            <span class="font-mono text-xs text-slate-500">${escapeHtml(item.id)}</span>
+                        </div>
+
+                        <div class="flex items-center justify-between sm:justify-end gap-3">
+                            <span class="font-mono text-xs text-slate-400">${escapeHtml(item.timestamp)}</span>
+                            ${canDelete ? `
+                                <button type="button" onclick="deleteBulletin('${item.id}')" class="px-2.5 py-1 rounded bg-rose-950/80 hover:bg-rose-800 text-rose-300 hover:text-white border border-rose-800/80 text-xs font-bold transition">
+                                    刪除
+                                </button>
+                            ` : ''}
+                        </div>
+                    </div>
+
+                    <h3 class="text-base sm:text-lg font-bold text-white mt-3 leading-snug">
+                        ${escapeHtml(item.title)}
+                    </h3>
+                    <p class="text-sm text-slate-300 mt-2 leading-relaxed whitespace-pre-line">
+                        ${escapeHtml(item.content)}
+                    </p>
+
+                    <div class="mt-3 pt-2.5 border-t border-occ-border/50 flex items-center justify-between text-xs text-slate-400 font-mono">
+                        <span>發布人：${escapeHtml(item.author)}</span>
+                        <span>R-LINE BULLETIN</span>
+                    </div>
+                </article>
+            `).join('');
+        }
+
+        // ==========================================
+        // 7. 其他分頁渲染 (R線車站表、指令複製、本機重置)
+        // ==========================================
+        function renderStationsGrid() {
+            const container = document.getElementById('r-line-stations-grid');
+            container.innerHTML = rLineStations.map(st => `
+                <div class="bg-occ-bg border border-occ-border rounded-xl p-3 flex flex-col justify-between">
+                    <div class="flex items-center justify-between gap-1">
+                        <span class="px-2 py-0.5 rounded bg-metro-red text-white font-mono text-xs font-black">
+                            ${escapeHtml(st.code)}
+                        </span>
+                        <span class="text-[10px] text-slate-400 truncate">${escapeHtml(st.note)}</span>
+                    </div>
+                    <div class="text-sm font-bold text-white mt-2">${escapeHtml(st.name)}</div>
+                </div>
+            `).join('');
+        }
+
+        function renderCommandsList() {
+            const container = document.getElementById('commands-list');
+            container.innerHTML = quickCommands.map(c => `
+                <div class="bg-occ-bg border border-occ-border rounded-xl p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                    <div class="space-y-1">
+                        <code class="font-mono text-xs sm:text-sm font-bold text-rose-400 bg-slate-900 px-2 py-0.5 rounded border border-slate-700 inline-block">
+                            ${escapeHtml(c.cmd)}
+                        </code>
+                        <p class="text-xs sm:text-sm text-slate-300">${escapeHtml(c.desc)}</p>
+                    </div>
+                    <button type="button" onclick="copyCommand('${escapeHtml(c.cmd)}')" class="self-start sm:self-center shrink-0 px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-metro-red text-slate-200 hover:text-white border border-slate-600 hover:border-metro-red text-xs font-mono font-bold transition">
+                        COPY
+                    </button>
+                </div>
+            `).join('');
+        }
+
+        function copyCommand(cmdText) {
+            try {
+                const helper = document.getElementById('clipboard-helper');
+                helper.value = cmdText;
+                helper.select();
+                helper.setSelectionRange(0, 99999);
+                const successful = document.execCommand('copy');
+                if (successful) {
+                    showToast(`已複製指令：${cmdText}`, 'success');
+                } else {
+                    showToast('複製失敗，請手動選取指令文字。', 'error');
+                }
+            } catch (err) {
+                showToast('瀏覽器限制無法自動複製，請手動選取。', 'error');
+            }
+        }
+
+        function resetLocalData() {
+            try {
+                localStorage.removeItem(STORAGE_KEYS.ATTENDANCE_LOGS);
+                localStorage.removeItem(STORAGE_KEYS.ACTIVE_DUTY);
+                localStorage.removeItem(STORAGE_KEYS.BULLETINS);
+            } catch (e) {}
+
+            activeDuty = null;
+            attendanceLogs = [];
+            bulletinsData = [...defaultBulletins];
+
+            updateAttendanceUI();
+            renderBulletins();
+            showToast('已重置本機打卡紀錄並還原預設一般公告。', 'info');
+        }
+
+        // ==========================================
+        // 8. 工具函式與初始化啟動
+        // ==========================================
+        function escapeHtml(str) {
+            if (!str) return '';
+            return String(str)
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#039;');
+        }
+
+        function showToast(message, type = 'info') {
+            const container = document.getElementById('toast-container');
+            const toast = document.createElement('div');
+
+            const styles = {
+                success: 'bg-emerald-950 border-emerald-500 text-emerald-200',
+                error:   'bg-rose-950 border-metro-red text-rose-200',
+                info:    'bg-slate-900 border-slate-500 text-slate-200'
+            };
+
+            const tag = {
+                success: '[OK]',
+                error:   '[ERROR]',
+                info:    '[SYS]'
+            };
+
+            toast.className = `pointer-events-auto border-l-4 rounded-lg px-4 py-3 shadow-lg text-xs font-mono flex items-center justify-between gap-3 transition-all duration-300 ${styles[type] || styles.info}`;
+            toast.innerHTML = `
+                <div>
+                    <strong class="mr-1.5">${tag[type] || '[SYS]'}</strong>
+                    <span>${escapeHtml(message)}</span>
+                </div>
+            `;
+
+            container.appendChild(toast);
+
+            setTimeout(() => {
+                toast.classList.add('opacity-0', 'translate-y-2');
+                setTimeout(() => toast.remove(), 300);
+            }, 3200);
+        }
+
+        window.addEventListener('DOMContentLoaded', () => {
+            loadPersistedData();
+            updateClocks();
+            setInterval(updateClocks, 1000);
+
+            if (currentUser) {
+                enterPortal();
+            }
+        });
+    </script>
+</body>
+</html>
